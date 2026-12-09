@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import {
-  resolveResultShareAssetOrigin,
   resolveResultShareRenderableAnimalPath,
   resultShareImageSchema,
 } from "../lib/result-share-image";
@@ -108,37 +109,11 @@ for (const fixture of invalidPayloads) {
   );
 }
 
-assert.equal(
-  resolveResultShareAssetOrigin({
-    nodeEnv: "development",
-    requestHost: "127.0.0.1:3130",
-  }),
-  "http://127.0.0.1:3130"
-);
-assert.equal(
-  resolveResultShareAssetOrigin({
-    nodeEnv: "production",
-    requestHost: "attacker.example",
-    vercelUrl: "mbti-project-preview.vercel.app",
-  }),
-  "https://mbti-project-preview.vercel.app"
-);
-assert.equal(
-  resolveResultShareAssetOrigin({
-    configuredSiteUrl: "https://mbti.example/types?source=test",
-    nodeEnv: "production",
-    requestHost: "attacker.example",
-  }),
-  "https://mbti.example"
-);
-assert.equal(
-  resolveResultShareAssetOrigin({
-    nodeEnv: "production",
-    requestHost: "169.254.169.254",
-  }),
-  null,
-  "A production request host must never become an asset origin."
-);
+const renderablePath = resolveResultShareRenderableAnimalPath(validPayload.animal.imagePath);
+assert.ok(renderablePath);
+const bundledPng = readFileSync(join(process.cwd(), "public", renderablePath));
+assert.equal(bundledPng.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+assert.ok(bundledPng.length <= 2 * 1024 * 1024);
 
 console.log(
   JSON.stringify(
@@ -146,7 +121,7 @@ console.log(
       ok: true,
       approvedPayload: true,
       rejectedPayloadCount: invalidPayloads.length,
-      trustedOriginCases: 4,
+      bundledPng: true,
     },
     null,
     2

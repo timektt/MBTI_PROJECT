@@ -91,6 +91,22 @@ async function main() {
   await verifyHeldPagesApi("verify-email", "POST", "198.51.100.4", verifyEmail);
   await verifyHeldPagesApi("check-username", "GET", "198.51.100.5", checkUsername);
 
+  const inactiveReads = [
+    ["health/db", (await import("../pages/api/health/db")).default],
+    ["leaderboard", (await import("../pages/api/leaderboard")).default],
+    ["activity/feed", (await import("../pages/api/activity/feed")).default],
+    ["activity/user", (await import("../pages/api/activity/user")).default],
+    ["cards/list", (await import("../pages/api/cards/list")).default],
+    ["cards/likers", (await import("../pages/api/cards/likers")).default],
+    ["comment/get", (await import("../pages/api/comment/get")).default],
+  ] as const;
+  for (const mode of ["guest-local", "cloud"]) {
+    process.env.NEXT_PUBLIC_MBTI_ASSESSMENT_RUNTIME = mode;
+    for (const [label, handler] of inactiveReads) {
+      await verifyHeldPagesApi(`${mode}/${label}`, "GET", "198.51.100.7", handler);
+    }
+  }
+
   const protectedResponse = createResponse();
   await protectedResults(createRequest("GET", "198.51.100.6"), protectedResponse);
   assert(

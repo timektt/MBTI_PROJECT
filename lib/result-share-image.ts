@@ -77,53 +77,6 @@ export function resolveResultShareRenderableAnimalPath(value: string) {
   return value;
 }
 
-export function resolveResultShareAssetOrigin({
-  configuredSiteUrl,
-  nodeEnv,
-  requestHost,
-  vercelUrl,
-}: {
-  configuredSiteUrl?: string;
-  nodeEnv?: string;
-  requestHost?: string;
-  vercelUrl?: string;
-}) {
-  if (nodeEnv !== "production" && requestHost) {
-    const localHostPattern = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
-
-    if (localHostPattern.test(requestHost)) {
-      return `http://${requestHost}`;
-    }
-  }
-
-  if (vercelUrl) {
-    try {
-      const candidate = vercelUrl.includes("://") ? vercelUrl : `https://${vercelUrl}`;
-      const parsed = new URL(candidate);
-
-      if (parsed.protocol === "https:") {
-        return parsed.origin;
-      }
-    } catch {
-      // Continue to the explicitly configured public site URL.
-    }
-  }
-
-  if (configuredSiteUrl) {
-    try {
-      const parsed = new URL(configuredSiteUrl);
-
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        return parsed.origin;
-      }
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
-}
-
 export const resultShareImageSchema = z.object({
   locale: z.enum(["th", "en"]),
   mbtiType: mbtiTypeSchema,
