@@ -1,6 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
 import { prisma } from "@/lib/prisma";
+import { isCloudApiReady, sendAccountRuntimeHeld } from "@/lib/account-runtime";
 
 export default async function handler(
   req: NextApiRequest,
@@ -9,6 +10,8 @@ export default async function handler(
   if (req.method !== "GET") {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
+
+  if (!isCloudApiReady()) return sendAccountRuntimeHeld(res);
 
   try {
     await prisma.$queryRaw`SELECT 1`;

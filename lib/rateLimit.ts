@@ -1,11 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from "next";
+import { isIP } from "node:net";
 
 type RateLimitOptions = {
   windowMs: number;
   max: number;
 };
 
-const ipCache = new Map<string, { count: number; lastRequest: number }>();
+const ipCache = new Map<string, { count: number; expiresAt: number }>();
+const maxBuckets = 10_000;
 
 function getRouteScope(req: NextApiRequest) {
   if (!req.url) return "unknown-route";
@@ -24,30 +26,35 @@ export function rateLimit(
   res: NextApiResponse,
   options: RateLimitOptions
 ) {
-  const forwarded = req.headers["x-forwarded-for"];
-  const fallbackIp = req.socket?.remoteAddress || "unknown";
-  let ip = fallbackIp;
-
-  if (typeof forwarded === "string") {
-    ip = forwarded.split(",")[0]?.trim() || fallbackIp;
-  } else if (Array.isArray(forwarded)) {
-    ip = forwarded[0]?.trim() || fallbackIp;
-  }
+  // Only trust the client IP supplied by the hosting platform.
+  const forwarded = process.env.VERCEL === "1" ? req.headers["x-vercel-forwarded-for"] : undefined;
+  const remote = typeof forwarded === "string" && isIP(forwarded) ? forwarded : req.socket?.remoteAddress;
+  const ip = remote && isIP(remote) ? remote.toLowerCase() : "unknown";
 
   const now = Date.now();
   const cacheKey = `${getRouteScope(req)}\u0000${ip}`;
   const entry = ipCache.get(cacheKey);
 
-  if (entry && now - entry.lastRequest < options.windowMs) {
+  function reject(expiresAt: number) {
+    res.setHeader("Retry-After", String(Math.max(1, Math.ceil((expiresAt - now) / 1000))));
+    res.setHeader("Cache-Control", "no-store");
+    res.status(429).json({ error: "Too many requests. Please try again later." });
+    return false;
+  }
+
+  if (entry && entry.expiresAt > now) {
     if (entry.count >= options.max) {
-      res.status(429).json({ error: "Too many requests. Please try again later." });
-      return false;
+      return reject(entry.expiresAt);
     }
     entry.count += 1;
-    entry.lastRequest = now;
-    ipCache.set(cacheKey, entry);
   } else {
-    ipCache.set(cacheKey, { count: 1, lastRequest: now });
+    if (!entry && ipCache.size >= maxBuckets) {
+      for (const [key, value] of ipCache) {
+        if (value.expiresAt <= now) ipCache.delete(key);
+      }
+      if (ipCache.size >= maxBuckets) return reject(now + 1000);
+    }
+    ipCache.set(cacheKey, { count: 1, expiresAt: now + options.windowMs });
   }
   return true;
 }

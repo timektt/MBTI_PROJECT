@@ -1,10 +1,11 @@
 /* eslint-disable @next/next/no-img-element */
+import { open } from "node:fs/promises";
+import { join } from "node:path";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { ImageResponse } from "next/og";
 import type { CSSProperties, ReactNode } from "react";
 
 import {
-  resolveResultShareAssetOrigin,
   resolveResultShareRenderableAnimalPath,
   resultShareImageSchema,
   type ResultShareImagePayload,
@@ -12,9 +13,10 @@ import {
 import { rateLimit } from "@/lib/rateLimit";
 
 export const config = {
+  maxDuration: 10,
   api: {
     bodyParser: {
-      sizeLimit: "1mb",
+      sizeLimit: "16kb",
     },
     responseLimit: "8mb",
   },
@@ -25,7 +27,6 @@ const cardSize = {
   height: 1350,
 } as const;
 const maxAnimalAssetBytes = 2 * 1024 * 1024;
-const supportedAnimalAssetTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 function readRequestHeader(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -40,6 +41,11 @@ export default async function handler(request: NextApiRequest, response: NextApi
 
   if (!rateLimit(request, response, { windowMs: 60_000, max: 12 })) return;
 
+  if (readRequestHeader(request.headers["content-type"])?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    response.status(415).send("Expected application/json");
+    return;
+  }
+
   let parsedBody: ResultShareImagePayload;
 
   try {
@@ -48,18 +54,6 @@ export default async function handler(request: NextApiRequest, response: NextApi
     parsedBody = resultShareImageSchema.parse(result);
   } catch {
     response.status(400).send("Invalid payload");
-    return;
-  }
-
-  const assetOrigin = resolveResultShareAssetOrigin({
-    configuredSiteUrl: process.env.NEXT_PUBLIC_SITE_URL,
-    nodeEnv: process.env.NODE_ENV,
-    requestHost: request.headers.host,
-    vercelUrl: process.env.VERCEL_URL,
-  });
-
-  if (!assetOrigin) {
-    response.status(503).send("Result asset origin unavailable");
     return;
   }
 
@@ -76,49 +70,20 @@ export default async function handler(request: NextApiRequest, response: NextApi
   const createdAt = new Intl.DateTimeFormat(locale).format(
     new Date(parsedBody.createdAt)
   );
-  const animalUrl = new URL(renderableAnimalPath, assetOrigin).toString();
-  const assetRequestHeaders: Record<string, string> = {
-    "x-vercel-skip-toolbar": "1",
-  };
-  const protectionBypass = readRequestHeader(
-    request.headers["x-vercel-protection-bypass"]
-  );
-
-  if (protectionBypass) {
-    assetRequestHeaders["x-vercel-protection-bypass"] = protectionBypass;
-  }
-
-  if (request.headers.cookie) {
-    assetRequestHeaders.cookie = request.headers.cookie;
-  }
-
   let animalDataUrl: string;
 
   try {
-    const assetResponse = await fetch(animalUrl, { headers: assetRequestHeaders });
-    const contentType = assetResponse.headers
-      .get("content-type")
-      ?.split(";")[0]
-      .trim()
-      .toLowerCase();
-    const declaredLength = Number(assetResponse.headers.get("content-length") ?? 0);
-
-    if (
-      !assetResponse.ok ||
-      !contentType ||
-      !supportedAnimalAssetTypes.has(contentType) ||
-      (Number.isFinite(declaredLength) && declaredLength > maxAnimalAssetBytes)
-    ) {
-      throw new Error("Animal asset response rejected");
+    const image = await open(join(process.cwd(), "public", renderableAnimalPath), "r");
+    try {
+      const stat = await image.stat();
+      if (!stat.isFile() || stat.size > maxAnimalAssetBytes) {
+        throw new Error("Invalid bundled animal asset");
+      }
+      const bytes = await image.readFile();
+      animalDataUrl = `data:image/png;base64,${bytes.toString("base64")}`;
+    } finally {
+      await image.close();
     }
-
-    const assetBytes = Buffer.from(await assetResponse.arrayBuffer());
-
-    if (assetBytes.byteLength > maxAnimalAssetBytes) {
-      throw new Error("Animal asset exceeds the byte limit");
-    }
-
-    animalDataUrl = `data:${contentType};base64,${assetBytes.toString("base64")}`;
   } catch {
     response.status(502).send("Result animal asset unavailable");
     return;

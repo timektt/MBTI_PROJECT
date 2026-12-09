@@ -10,7 +10,7 @@ const guestSessionSchema = z.object({
   version: z.enum(["guest-v1", "guest-v2"]),
   locale: guestLocaleSchema,
   currentIndex: z.number().int().min(0),
-  answers: z.record(z.string()),
+  answers: z.record(z.string(), z.string()),
   startedAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -41,7 +41,7 @@ const guestResultSchema = z.object({
     title: z.string().min(1),
     summary: z.string().min(1),
     tags: z.array(z.string().min(1)),
-    scores: z.record(z.number()),
+    scores: z.record(z.string(), z.number()),
     secondaryKeys: z.array(z.string().min(1)),
   }),
   summaryTitle: z.string().nullable(),
@@ -77,7 +77,7 @@ const guestResultSchema = z.object({
       label: z.string().min(1),
     })
   ),
-  answerMap: z.record(z.string()),
+  answerMap: z.record(z.string(), z.string()),
   questionCount: z.number().int().min(1),
   coreQuestionCount: z.number().int().min(1),
   movieQuestionCount: z.number().int().min(0),

@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  outputFileTracingIncludes: {
+    "/api/result-share-image": ["./public/mbti-z/animals/*.png"],
+  },
   images: {
     remotePatterns: [
       {

@@ -1,11 +1,14 @@
 // pages/api/card/likers.ts
 import { prisma } from "@/lib/prisma"
+import { isCloudApiReady, sendAccountRuntimeHeld } from "@/lib/account-runtime";
 import type { NextApiRequest, NextApiResponse } from "next"
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { cardId } = req.query
 
   if (req.method !== "GET") return res.status(405).end()
+  if (!isCloudApiReady()) return sendAccountRuntimeHeld(res);
+
   if (!cardId || typeof cardId !== "string") {
     return res.status(400).json({ error: "Missing cardId" })
   }
